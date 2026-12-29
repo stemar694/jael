@@ -2,10 +2,12 @@
 #include <assert.h>
 #include <stdlib.h>
 #include "../src/JAEL/module.c"
-static uint32_t ms(void){return 400;}
+static uint32_t now=400;
+static uint32_t ms(void){return now;}
 static void blit(int32_t x,int32_t y,int32_t w,int32_t h,const uint16_t *p){
     assert(w==240 && h==240 && p[19*240+16]);
 }
+#include "timing.h"
 int main(void){
     hb_host_t h={.ms=ms,.blit=blit};
     init(&h);
@@ -40,5 +42,6 @@ int main(void){
     for(int i=0;i<128;i++){int32_t b[512]={0};note(0,i,127);render(b,256);}
     for(int i=127;i>=0;i--)note(0,i,0);
     assert(!count && !state.velocity);
+    timing();
     puts("JAEL host tests passed");
 }

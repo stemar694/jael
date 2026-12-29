@@ -1,8 +1,8 @@
-# JAEL · 0.0.1alpha
+# JAEL · 0.1.0
 
 [Hear the four voices and open the installer](https://stemar694.github.io/jael/)
 
-A monophonic jazz horn for the standalone M-VAVE FM-1. A woman takes the
+A jazz horn with a monophonic lead and two loop layers for the standalone M-VAVE FM-1. A woman takes the
 solo on the instrument display. The horn pulses while she plays and as
 the JAEL loader receives an update. The first update uses the loader
 already on the device. The progress animation is silent.
@@ -18,6 +18,31 @@ the previous held key. Hold FX to fall and let go to return to pitch.
 | SELECT / ALGORITHM | Attack / glide |
 | SAVE | Store the current sound in the JAEL bank |
 | MIDI | Note velocity, pressure, pitch bend, CC1 vibrato, CC2 or CC11 breath |
+
+## Tempo looper
+
+Tap REC (Shift+Space in fm1-live) and wait for four clicks. Play for two
+bars of 4/4 at 100 BPM. Playback starts at the end of bar two. Tap REC
+during the first take to finish at the next bar line instead. Tap it during
+count-in to cancel.
+
+Tap REC during playback to queue a second layer. DUB NEXT means you have
+until the loop wraps. Tap again to disarm, or play when OVERDUB appears.
+A second tap while overdubbing leaves the rest of that layer silent.
+PLAY DUET means both layers are occupied. You can still solo over them.
+
+- PLAY (Space) pauses or resumes. Hold REC for at least 0.9 seconds and
+  release to erase both layers.
+- SEQ toggles settings. SELECT sets the internal tempo from 40 to 220 BPM.
+  ALGORITHM chooses 1–8 bars while empty. Knob 1 chooses count-in only,
+  click during recording (default), or click throughout playback.
+- The vinyl marker takes one turn per bar. Four lights show the beat and
+  the thin strip tracks progress through the whole loop.
+- The loop captures the lead at 64 ticks per quarter note, including
+  velocity, slurs, pressure, pitch bend and FX falls. The current patch
+  and modulation wheel affect all layers. Tempo changes preserve pitch.
+- Loops and tempo are temporary. SAVE stores the patch only. There is no
+  external MIDI clock sync in this version.
 
 ## Installing
 
@@ -54,3 +79,14 @@ The SDK embeds a build revision, so rebuilds can differ. For a new release,
 update the version and manifest including the resulting package SHA-256,
 then run python3 build-web.py and python3 tests/web.py. Only docs/index.html
 is served. The four isolated C4 previews use the same DSP as the module.
+
+
+## Release history
+
+0.1.0 adds the tempo looper. Host tests cover a minute at 137 BPM,
+early close, pause, overdub and clear. The emulator test at 180 BPM
+confirmed two recorded notes and a live third voice in the USB output.
+Physical performance remains unverified.
+
+[0.0.1alpha source](https://github.com/stemar694/jael/tree/17775f7)
+corresponds to the original package still available in the installer.

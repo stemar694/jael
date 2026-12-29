@@ -4,7 +4,7 @@ const html = fs.readFileSync("docs/index.html","utf8");
 const encoded = html.match(/octet-stream">([^<]+)/)[1];
 const js = html.split("<script>")[1].split("</script>")[0];
 const {FakeFM1,logicalImage}=require("../build/mock.cjs");
-const image=logicalImage(new Uint8Array(fs.readFileSync("build/JAEL-0.0.1alpha.fwsc")));
+const image=logicalImage(new Uint8Array(fs.readFileSync("build/JAEL-0.1.0.fwsc")));
 async function page(dev,data=encoded,access=true) {
     const el={};
     for (const [,id] of Array.from(html.matchAll(/id="([^"]+)"/g))) el[id]={disabled:true,children:[]};
@@ -49,7 +49,16 @@ async function page(dev,data=encoded,access=true) {
     const wrong=await page(new FakeFM1(image,"SMK-37 Pro_921","FM-1_997"));
     await wrong.connect.onclick();
     assert(wrong.install.disabled && /Unsupported/.test(wrong.status.textContent),wrong.status.textContent);
+    const old=await page(dev);
+    old.release.value="1";
+    await old.release.onchange();
+    assert(old.looper.hidden && !old.connect.disabled);
+    await old.connect.onclick();
+    await old.install.onclick();
+    assert(old.question.textContent.includes("0.0.1alpha") && !dev.upgrades);
+    await old.connect.onclick();
     const p=await page(dev);
+    assert(!p.looper.hidden);
     assert(!p.connect.disabled,p.status.textContent);
     await p.connect.onclick();
     assert(!p.install.disabled && !dev.upgrades,p.status.textContent);

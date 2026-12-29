@@ -1,6 +1,13 @@
 [
   {
     "product": "FM-1_997",
+    "version": "0.1.0",
+    "label": "JAEL \u00b7 Tempo looper",
+    "file": "JAEL-0.1.0.fwsc",
+    "sha256": "25ad1f72a8b97b541605581b0e10250f2c229b302952003862261140b73d1f2b"
+  },
+  {
+    "product": "FM-1_997",
     "version": "0.0.1alpha",
     "label": "JAEL \u00b7 Solo brass",
     "file": "JAEL-0.0.1alpha.fwsc",

@@ -18,13 +18,16 @@ static struct {
     uint32_t phase,vibrato;
     int pos, serial;
     uint32_t seed;
-} s;
+} voices[3];
+static int layer[256], click_left, accent;
+#define s voices[index]
 static float peak(float x){return 1.f/(1.f+x*x);}
 void prepare(void)
 {
-    memset(&s,0,sizeof s);
+    memset(voices,0,sizeof voices);
+    click_left=0;
     memset(room,0,sizeof room);
-    s.seed=0x6a61656cu; /* jael */
+    for(int index=0;index<3;index++)s.seed=0x6a61656cu+index; /* jael */
     for(int i=0;i<128;i++) freq[i]=440.f*powf(2.f,(i-69)/12.f);
     for(int i=0;i<128;i++) steps[i]=(int32_t)(freq[i]*(4294967296.f/44100.f));
     for(int i=0;i<N;i++) sine[i]=(int16_t)(32767.f*sinf(6.283185307f*i/N));
@@ -47,10 +50,11 @@ void prepare(void)
     }
 }
 
-/* One interrupt block. All live oscillators and delay lines are in RAM. */
-__attribute__((noinline,section(".ram_text.horn")))
-void horn(int32_t *out,unsigned frames,Play play)
+/* Keep all three lip oscillators independent, then share the stereo room. */
+static inline __attribute__((always_inline))
+void dry_voice(unsigned index,unsigned frames,Play play)
 {
+    if(!play.velocity && !s.env)return;
     const uint8_t *p=play.patch.value;
     int b=play.key/12-3;
     b=b<0?0:b>6?6:b;
@@ -95,6 +99,29 @@ void horn(int32_t *out,unsigned frames,Play play)
         int dry=(s.env>>16)*(((tone*(32768-((s.tongue*85)>>8)))>>15)+jet+(s.air>>7))>>15;
         s.tongue-=(s.tongue+255)>>8;
         s.scoop-=(s.scoop+511)>>9;
+        layer[i]+=dry;
+    }
+}
+
+__attribute__((noinline,section(".ram_text.horn")))
+void ensemble(int32_t *out,unsigned frames,Play live,const Play *part,int tracks,int click)
+{
+    for(unsigned i=0;i<frames;i++)layer[i]=0;
+    for(int k=0;k<3;k++){
+        Play sound=live;
+        if(k){
+            if(k<=tracks)sound=part[k-1];
+            else { sound.velocity=0; sound.serial=voices[k].serial=0; }
+        }
+        dry_voice(k,frames,sound);
+    }
+    unsigned index=0;
+    const uint8_t *p=live.patch.value;
+    if(click){click_left=600;accent=click;}
+    for(unsigned i=0;i<frames;i++){
+        int dry=layer[i];
+        if(dry>14500)dry=14500+(dry-14500)/5;
+        if(dry< -14500)dry=-14500+(dry+14500)/5;
         s.mix+=((p[ROOM]*11796)-s.mix)>>10;
         int a=s.pos,c=a+734;
         if(c>=2671)c-=2671;
@@ -103,7 +130,21 @@ void horn(int32_t *out,unsigned frames,Play play)
         room[1][a]=dry-(l>>1);
         if(++s.pos==2671)s.pos=0;
         int left=dry+((s.mix>>6)*l>>15),right=dry+((s.mix>>6)*r>>15);
+        if(click_left){
+            int pos=(600-click_left)*(accent==2?42:28);
+            int tick=(sine[pos&1023]*click_left)>>12;
+            left+=tick; right+=tick; click_left--;
+        }
         *out+++=left>28000?28000:left< -28000?-28000:left;
         *out+++=right>28000?28000:right< -28000?-28000:right;
+    }
+}
+
+#undef s
+void horn(int32_t *out,unsigned frames,Play play){
+    while(frames){
+        unsigned n=frames>256?256:frames;
+        ensemble(out,n,play,0,0,0);
+        out+=2*n;frames-=n;
     }
 }

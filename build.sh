@@ -15,8 +15,8 @@ PY
 mkdir -p build
 sdk=$(python3 src/loader/prepare.py "$sdk")
 python3 "$sdk/tools/build.py" --board fm1 --modules "$PWD/src/JAEL" \
-    --name JAEL --app-name JAEL --identity FM-1_997 --release 0.0.1alpha
-file=JAEL-0.0.1alpha.fwsc
+    --name JAEL --app-name JAEL --identity FM-1_997 --release 0.1.0
+file=JAEL-0.1.0.fwsc
 python3 - "$sdk/build/$file" <<'PY'
 import sys
 import fm1_install as installer

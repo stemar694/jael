@@ -14,9 +14,10 @@ static void publish(void){
     __asm__ volatile("":::"memory");
     active=next;
 }
+#include "loop.h"
 static int init(const hb_host_t *h){
     host=h;
-    prepare();
+    prepare();reset_loop();
     count=0;
     state=(Play){.key=60,.patch=factory[0]};
     if(h->bank_load && !h->bank_load(&state.patch,sizeof state.patch)){
@@ -63,9 +64,31 @@ static void midi(uint32_t st,uint32_t a,uint32_t b){
     }
     if((st&240)==224){state.bend=(int)(a+128*b)-8192;publish();}
 }
-static void render(int32_t *out,uint32_t n){HB_FAR(horn)(out,n,channel[active]);}
+static unsigned adjust(unsigned v,int d,unsigned lo,unsigned hi){
+    int x=(int)v+d;
+    return x<(int)lo?lo:x>(int)hi?hi:(unsigned)x;
+}
 static void ui(uint32_t e,int32_t d){
     unsigned id=HB_EV_ID(e);
+    unsigned kind=HB_EV_KIND(e);
+    if(id==HB_BTN_REC && kind==HB_EV_BTN_DOWN){
+        if(!rec_down){rec_down=1;rec_time=host->ms();}
+        return;
+    }
+    if(id==HB_BTN_REC && kind==HB_EV_BTN_UP && rec_down){
+        rec_down=0;
+        post(host->ms()-rec_time>=900?CLEAR:REC_TAP);return;
+    }
+    if(kind==HB_EV_BTN_DOWN && id==HB_BTN_PLAY){post(TOGGLE);return;}
+    if(kind==HB_EV_BTN_DOWN && id==HB_BTN_SEQ){page=!page;return;}
+    if(page && kind==HB_EV_ENC){
+        if(id==HB_ENC_SELECT){tempo=adjust(tempo,d,40,220);return;}
+        if(id==HB_ENC_ALGORITHM){
+            if((view&7)==EMPTY)length=adjust(length,d,1,MAX_BARS);
+            return;
+        }
+        if(id==HB_ENC_KNOB1){click=adjust(click,d,0,2);return;}
+    }
     if(id==HB_BTN_FX && (HB_EV_KIND(e)==HB_EV_BTN_DOWN || HB_EV_KIND(e)==HB_EV_BTN_UP)){
         state.fall=HB_EV_KIND(e)==HB_EV_BTN_DOWN;
         publish();return;
@@ -88,6 +111,39 @@ static void block(unsigned x,unsigned y,unsigned w,unsigned h,uint16_t c){
         for(unsigned i=x;i<x+w && i<240;i++)screen[j*240+i]=c;
 }
 #include "art.h"
+static void transport(unsigned snapshot,int settings,int clearing){
+    static const char *names[]={"READY","COUNT IN","RECORD","PLAY","DUB NEXT","OVERDUB","PAUSE"};
+    unsigned mode=snapshot&7, tracks=(snapshot>>3)&3;
+    unsigned bars=mode==EMPTY?length:(snapshot>>5)&15;
+    unsigned tick=(snapshot>>9)&4095, beat=tick/PPQ%4;
+    unsigned total=mode==COUNT_IN?BAR:bars*BAR;
+    unsigned ink=mode==RECORD || mode==DUB ? 0xfbd5:0x67ba;
+    char bpm[]={'0'+tempo/100,'0'+tempo/10%10,'0'+tempo%10,' ','B','P','M',' ',' ','0'+bars,' ','B','A','R','S',0};
+    if(bars==1)bpm[14]=0;
+    caption(157,bpm+(tempo<100),3,0xff35);
+    const char *label=clearing?"RELEASE TO CLEAR":(snapshot&(1u<<21))?"CLOSING":
+        mode==PLAYING && tracks==2?"PLAY DUET":names[mode];
+    caption(179,label,3,ink);
+    for(unsigned i=0;i<4;i++)block(24+49*i,200,45,6,mode && i==beat?ink:0x390e);
+    block(24,211,192,3,0x390e);
+    block(24,211,tick*192/total,3,ink);
+    if(settings)caption(222,click==0?"CLICK COUNT ONLY":click==1?"CLICK RECORD":"CLICK ALWAYS",2,0xffff);
+    else caption(222,mode==COUNT_IN?"GET READY":tracks==2?"TWO LAYERS":"SEQ SETTINGS",2,0xffff);
+}
+static void vinyl(unsigned snapshot){
+    int tick=(snapshot>>9)&4095;
+    for(int y=-55;y<=55;y++){
+        for(int x=-55;x<=55;x++){
+            int r=x*x+y*y;
+            if(r>3025)continue;
+            int color=r<400?0x81d0:r>2840?0xa9d0:((r/170)%3==0?0x390e:0x18a7);
+            block(112+x,93+y,1,1,color);
+        }
+    }
+    static const int8_t circle[16]={0,18,33,43,47,43,33,18,0,-18,-33,-43,-47,-43,-33,-18};
+    int a=tick/16%16;
+    block(110+circle[a],91-circle[(a+4)%16],4,4,0xff35);
+}
 static void draw(uint32_t full){
     uint32_t now=host->ms();
     if(!full && now-last<65)return;
@@ -97,9 +153,17 @@ static void draw(uint32_t full){
     block(0,0,240,240,0);
     block(12,19,69,2,0xfcc6);block(159,19,69,2,0xfcc6);
     caption(11,"JAEL",4,0xff35);
-    int dy=state.velocity?(now/260)%2:2;
+    unsigned snapshot=view;
+    int clearing=rec_down && now-rec_time>=900;
+    int sounding=state.velocity || ((snapshot&7)!=PAUSE && (snapshot>>22));
+    if(page || (snapshot&7))vinyl(snapshot);
+    int dy=sounding?(now/260)%2:2;
     solo(25,37+dy,5);
-    sound_rays(25,37+dy,5,state.velocity?1+(now/100)%3:0);
+    sound_rays(25,37+dy,5,sounding?1+(now/100)%3:0);
+    if(page || (snapshot&7) || clearing){
+        transport(snapshot,page,clearing);
+        host->blit(0,0,240,240,screen);return;
+    }
     caption(158,names[state.patch.value[VOICE]],4,0x67ba);
     int edit=now-changed<1500 && (notice || (changed && focus!=VOICE));
     caption(189,edit?(notice?(notice>0?"SAVED":"SAVE ERROR"):knobs[focus]):state.fall?"FALL":"HER SOLO",3,0xfbd5);

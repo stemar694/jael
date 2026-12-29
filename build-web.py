@@ -11,8 +11,17 @@ import fm1_install
 
 releases = json.loads(Path("installer/release.json").read_text())
 tags, options = [], []
+# Recover older releases by digest from the last published installer.
+site_html = root / 'docs/index.html'
+archive = {}
+if site_html.exists():
+    for encoded in re.findall('octet-stream">([^<]+)',site_html.read_text()):
+        payload = base64.b64decode(encoded, validate=True)
+        archive[hashlib.sha256(payload).hexdigest()] = payload
 for i, release in enumerate(releases):
     fw = build / release["file"]
+    if i and not fw.exists() and release["sha256"] in archive:
+        fw.write_bytes(archive[release["sha256"]])
     product, image = fm1_install.load_package(fw,False)
     raw = fw.read_bytes()
     if (product != release['product'] or fm1_install.package_board(image) != 'fm1'

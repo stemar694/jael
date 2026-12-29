@@ -141,6 +141,7 @@ async function selectRelease() {
   controls();
   const index=Number(el("release").value || 0);
   target=releases[index];
+  el("looper").hidden=target.version==="0.0.1alpha";
   el("hash").textContent=target.sha256;
   try {
     if (!native && (!window.isSecureContext || !navigator.requestMIDIAccess))
